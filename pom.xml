@@ -92,7 +92,11 @@
         <dependency>
             <groupId>dev.lavalink.youtube</groupId>
             <artifactId>common</artifactId>
+<<<<<<< Updated upstream
             <version>1.18.2</version>
+=======
+            <version>1.11.2</version>
+>>>>>>> Stashed changes
         </dependency>
         <dependency>
             <groupId>com.github.jagrosh</groupId>
