@@ -2,7 +2,8 @@
 
 # This will have this script check for a new version of JMusicBot every
 # startup (and download it if the latest version isn't currently downloaded)
-DOWNLOAD=true
+# Off in this fork: the latest upstream release (0.4.3) cannot join voice channels
+DOWNLOAD=false
 
 # This will cause the script to run in a loop so that the bot auto-restarts
 # when you use the shutdown command
