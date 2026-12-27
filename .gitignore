@@ -6,3 +6,4 @@
 *.txt
 nb*.xml
 dependency-reduced-pom.xml
+*.jar
