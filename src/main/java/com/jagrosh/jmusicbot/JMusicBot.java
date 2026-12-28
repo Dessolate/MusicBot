@@ -27,6 +27,7 @@ import com.jagrosh.jmusicbot.commands.owner.*;
 import com.jagrosh.jmusicbot.entities.Prompt;
 import com.jagrosh.jmusicbot.gui.GUI;
 import com.jagrosh.jmusicbot.settings.SettingsManager;
+import com.jagrosh.jmusicbot.slash.SlashCommands;
 import com.jagrosh.jmusicbot.utils.OtherUtil;
 import java.awt.Color;
 import java.util.Arrays;
@@ -125,7 +126,7 @@ public class JMusicBot
                     .setActivity(config.isGameNone() ? null : Activity.playing("loading..."))
                     .setStatus(config.getStatus()==OnlineStatus.INVISIBLE || config.getStatus()==OnlineStatus.OFFLINE 
                             ? OnlineStatus.INVISIBLE : OnlineStatus.DO_NOT_DISTURB)
-                    .addEventListeners(client, waiter, new Listener(bot))
+                    .addEventListeners(client, waiter, new Listener(bot), new SlashCommands(bot, client))
                     .setBulkDeleteSplittingEnabled(true)
                     .setAudioModuleConfig(new AudioModuleConfig().withDaveSessionFactory(new LDJDADaveSessionFactory(new NativeDaveFactory())))
                     .build();
@@ -172,7 +173,7 @@ public class JMusicBot
         }
     }
     
-    private static CommandClient createCommandClient(BotConfig config, SettingsManager settings, Bot bot)
+    static CommandClient createCommandClient(BotConfig config, SettingsManager settings, Bot bot)
     {
         // instantiate about command
         AboutCommand aboutCommand = new AboutCommand(Color.BLUE.brighter(),
@@ -190,6 +191,7 @@ public class JMusicBot
                 .setEmojis(config.getSuccess(), config.getWarning(), config.getError())
                 .setHelpWord(config.getHelp())
                 .setLinkedCacheSize(200)
+                .setManualUpsert(true) // SlashCommands registers them; the client would replace them with an empty list
                 .setGuildSettingsManager(settings)
                 .addCommands(aboutCommand,
                         new PingCommand(),
