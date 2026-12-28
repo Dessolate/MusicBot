@@ -34,6 +34,8 @@ public class SpotifySource implements AudioSourceManager
     private final static Logger LOG = LoggerFactory.getLogger(SpotifySource.class);
     private final static Pattern LINK = Pattern.compile(
             "(?:https?://(?:open|play)\\.spotify\\.com/(?:intl-[\\w-]+/)?(?:embed/)?|spotify:)(\\w+)[/:]([A-Za-z0-9]+).*");
+    private final static Pattern OTHER_VERSION = Pattern.compile(
+            "\\b(?:live|cover|karaoke|instrumental|acoustic|remix|demo|nightcore|slowed|sped up|8d)\\b", Pattern.CASE_INSENSITIVE);
     private final static int TIMEOUT_MILLIS = 15000;
     private final static int RESULTS_TO_COMPARE = 5;
     private final static long LENGTH_TOLERANCE_MILLIS = 10000;
@@ -126,18 +128,69 @@ public class SpotifySource implements AudioSourceManager
     }
     
     /**
-     * Searches YouTube for a Spotify song, preferring a result of about the same length
-     * so that live versions and long music videos aren't picked over the song itself.
+     * Finds a Spotify song on YouTube. YouTube Music is tried first, since it has the released
+     * recordings; plain YouTube often ranks live takes and music videos above them.
      */
     AudioTrack findOnYoutube(AudioTrackInfo song)
     {
-        AudioItem found = youtube.loadItem(manager, new AudioReference("ytsearch:" + song.author + " " + song.title, null));
-        if(!(found instanceof AudioPlaylist) || ((AudioPlaylist) found).getTracks().isEmpty())
+        String query = song.author + " " + song.title;
+        List<AudioTrack> musicResults;
+        try
+        {
+            musicResults = search("ytmsearch:" + query);
+        }
+        catch(FriendlyException ex)
+        {
+            LOG.warn("YouTube Music search failed for '{}', using YouTube instead", query, ex);
+            musicResults = List.of();
+        }
+        AudioTrack match = findRecording(musicResults, song);
+        if(match != null)
+            return match;
+        
+        List<AudioTrack> results = search("ytsearch:" + query);
+        if(results.isEmpty())
             throw new FriendlyException("Couldn't find **" + song.title + "** by **" + song.author + "** on YouTube.", Severity.COMMON, null);
-        List<AudioTrack> results = ((AudioPlaylist) found).getTracks();
+        match = findRecording(results, song);
+        if(match != null)
+            return match;
+        return results.stream().filter(result -> !isOtherVersion(result, song)).findFirst().orElse(results.get(0));
+    }
+    
+    private List<AudioTrack> search(String query)
+    {
+        AudioItem found = youtube.loadItem(manager, new AudioReference(query, null));
+        return found instanceof AudioPlaylist ? ((AudioPlaylist) found).getTracks() : List.of();
+    }
+    
+    /**
+     * Returns the first result with the song's name and about its length that isn't another version of it.
+     */
+    private static AudioTrack findRecording(List<AudioTrack> results, AudioTrackInfo song)
+    {
+        // "Good Vibrations - Remastered 2001" and "Song (feat. X)" are usually listed under the name alone
+        String name = simplify(song.title.split(" - | \\(", 2)[0]);
         return results.stream().limit(RESULTS_TO_COMPARE)
+                .filter(result -> simplify(result.getInfo().title).contains(name))
                 .filter(result -> Math.abs(result.getDuration() - song.length) <= LENGTH_TOLERANCE_MILLIS)
-                .findFirst().orElse(results.get(0));
+                .filter(result -> !isOtherVersion(result, song))
+                .findFirst().orElse(null);
+    }
+    
+    private static boolean isOtherVersion(AudioTrack result, AudioTrackInfo song)
+    {
+        Matcher version = OTHER_VERSION.matcher(result.getInfo().title);
+        while(version.find())
+        {
+            if(!song.title.toLowerCase().contains(version.group().toLowerCase()))
+                return true;
+        }
+        return false;
+    }
+    
+    private static String simplify(String title)
+    {
+        return title.toLowerCase().replaceAll("[^\\p{L}\\p{N}]", "");
     }
     
     @Override

@@ -13,10 +13,10 @@ import java.util.List;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
 
 import static org.junit.Assert.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 public class SpotifySourceTest
@@ -49,37 +49,64 @@ public class SpotifySourceTest
         return source(entity).loadItem(null, new AudioReference(link, null));
     }
     
-    private AudioTrack result(long length)
+    private AudioTrack result(String title, long length)
     {
         AudioTrack track = mock(AudioTrack.class);
+        when(track.getInfo()).thenReturn(new AudioTrackInfo(title, "Uploader", length, "id", false, "https://www.youtube.com/watch?v=id"));
         when(track.getDuration()).thenReturn(length);
         return track;
     }
     
-    private void youtubeFinds(AudioTrack... tracks)
+    private void finds(String search, AudioTrack... tracks)
     {
-        when(youtube.loadItem(any(), any())).thenReturn(new BasicAudioPlaylist("Search", List.of(tracks), null, true));
+        when(youtube.loadItem(any(), argThat(ref -> ref != null && ref.identifier.equals(search + ":Butthole Surfers Pepper"))))
+                .thenReturn(new BasicAudioPlaylist("Search", List.of(tracks), null, true));
     }
     
     @Test
-    public void playsSongOfMatchingLength()
+    public void prefersYoutubeMusic()
     {
-        AudioTrack live = result(400000), song = result(299000);
-        youtubeFinds(live, song);
-        
+        AudioTrack song = result("Pepper", 297000);
+        finds("ytmsearch", result("Who Was in My Room Last Night?", 297000), song);
+        finds("ytsearch", result("Butthole Surfers - Pepper", 297000));
         assertSame(song, load(TRACK, "https://open.spotify.com/track/1ng36571Iyov4HBxUClySn?si=946c0900e9064d45"));
         assertEquals(List.of("https://open.spotify.com/embed/track/1ng36571Iyov4HBxUClySn"), fetched);
-        ArgumentCaptor<AudioReference> search = ArgumentCaptor.forClass(AudioReference.class);
-        verify(youtube).loadItem(any(), search.capture());
-        assertEquals("ytsearch:Butthole Surfers Pepper", search.getValue().identifier);
     }
     
     @Test
-    public void fallsBackToFirstResult()
+    public void skipsLiveVersionsAndOtherLengths()
     {
-        AudioTrack first = result(400000);
-        youtubeFinds(first, result(500000));
-        assertSame(first, load(TRACK, "spotify:track:1ng36571Iyov4HBxUClySn"));
+        AudioTrack song = result("Butthole Surfers - PEPPER", 298000);
+        finds("ytsearch", result("Butthole Surfers - Pepper", 250000),
+                result("Butthole Surfers 'Pepper' 1996 live in studio", 298000), song);
+        assertSame(song, load(TRACK, "spotify:track:1ng36571Iyov4HBxUClySn"));
+    }
+    
+    @Test
+    public void usesYoutubeWhenMusicSearchFails()
+    {
+        AudioTrack song = result("Butthole Surfers - Pepper", 298000);
+        finds("ytsearch", song);
+        when(youtube.loadItem(any(), argThat(ref -> ref != null && ref.identifier.startsWith("ytmsearch:"))))
+                .thenThrow(new FriendlyException("refused", FriendlyException.Severity.SUSPICIOUS, null));
+        assertSame(song, load(TRACK, "https://open.spotify.com/track/1ng36571Iyov4HBxUClySn"));
+    }
+    
+    @Test
+    public void fallsBackToFirstResultThatIsNotAnotherVersion()
+    {
+        AudioTrack video = result("Pepper (Official Video)", 400000);
+        finds("ytsearch", result("Pepper (Live)", 500000), video);
+        assertSame(video, load(TRACK, "https://open.spotify.com/track/1ng36571Iyov4HBxUClySn"));
+    }
+    
+    @Test
+    public void keepsLiveVersionWhenThatIsTheSong()
+    {
+        AudioTrack live = result("Pepper (Live)", 297000);
+        when(youtube.loadItem(any(), any())).thenReturn(new BasicAudioPlaylist("Search", List.of(live), null, true));
+        assertSame(live, source(TRACK).findOnYoutube(
+                new AudioTrackInfo("Pepper - Live", "Butthole Surfers", 297000, "x", false, "x")));
     }
     
     @Test
