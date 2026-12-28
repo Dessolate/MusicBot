@@ -55,6 +55,7 @@ public class PlayerManager extends DefaultAudioPlayerManager
                 new Music(), new VisionOsClient(), new AndroidVr(), new Web(), new WebEmbedded());
         yt.setPlaylistPageCount(bot.getConfig().getMaxYTPlaylistPages());
         registerSourceManager(yt);
+        registerSourceManager(new SpotifySource(yt));
 
         registerSourceManager(SoundCloudAudioSourceManager.createDefault());
         registerSourceManager(new BandcampAudioSourceManager());
