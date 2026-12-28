@@ -32,6 +32,7 @@ JMusicBot supports all sources and formats supported by [lavaplayer](https://git
 ### Sources
   * YouTube
   * SoundCloud
+  * Spotify links (played from the matching YouTube songs)
   * Bandcamp
   * Vimeo
   * Twitch streams
